@@ -1,6 +1,6 @@
 # Painel Solar (usina GoodWe) — onde paramos
 
-Atualizado em 07/12/2026.
+Atualizado em 07/12/2026 (migracao para o SEMS+ concluida).
 
 ## O que é
 
@@ -59,16 +59,39 @@ Endpoints que o projeto usa:
 Portal e cliente batem: 1,367 kW agora, 61,20 kWh hoje, R$ 67,32,
 454,0 kWh em dezembro, 15.300,2 kWh em 2026, 5 de 5 inversores status 5.
 
-## O que falta
+## Estado atual: funcionando
 
-1. Reescrever `check_goodwe.py` sobre o cliente novo. O alerta era por
-   potência zerada por inversor; a API nova não expõe potência por unidade,
-   então o critério passa a ser `status != 5` durante o dia.
-2. Reescrever a camada de dados de `generate_dashboard.py` (preservar o HTML).
-3. Publicar no repositório e confirmar que o Actions volta a passar.
-4. HTTPS do domínio está quebrado: o Pages está com `https_certificate: null`
-   e `https_enforced: false`. Só http funciona. Precisa reemitir o certificado.
-5. Decidir onde roda: Actions (não depende do Mac) ou launchd no Mac.
+Migracao concluida em 07/12/2026.
+
+- `scripts/semsplus.py` — cliente da API nova (no repo e em ~/.goodwe-monitor)
+- `check_goodwe.py` — alerta por status do microinversor (5 = normal), limiar
+  de 2 leituras seguidas, so dentro da janela de sol (7h-17h)
+- `generate_dashboard.py` — so a camada de dados mudou; o HTML e o mesmo
+- GitHub Actions voltou a passar (era 84 falhas seguidas)
+- HTTPS do dominio reemitido e obrigatorio (estava sem certificado)
+- Canal de e-mail testado de ponta a ponta em 07/12/2026
+
+### Mudancas de comportamento em relacao ao que existia antes
+
+1. O alerta era por **potencia zerada** por unidade. A API nova nao expoe
+   potencia por microinversor, so **status**. O criterio virou `status != 5`.
+2. O KPI "Total historico" virou "Neste ano": `dimension:"total"` nao existe
+   na API nova (erro S0327).
+3. O card do microinversor mostra status + modelo no lugar de kW e kWh.
+4. O botao "Atualizar agora" so recarrega a pagina (ver abaixo).
+
+### Pendencia de seguranca — ACAO DO EDVAL
+
+O painel publicava um `github_pat` dentro do HTML, em base64, para o botao
+"Atualizar agora" disparar o workflow pelo navegador. A pagina e publica:
+o token esteve legivel por qualquer visitante desde agosto de 2026.
+
+Ja foi removido da pagina em 07/12/2026, mas **continua no historico de
+commits do repositorio**. O token precisa ser revogado no GitHub:
+Settings > Developer settings > Personal access tokens. Depois de revogar,
+remover tambem o secret `GH_DISPATCH_TOKEN` do repositorio (ninguem mais
+usa) e a linha `GH_DISPATCH_TOKEN` do passo do workflow — o push dessa
+alteracao precisa de um token com escopo `workflow`, que o gh local nao tem.
 
 ## Armadilha conhecida
 
