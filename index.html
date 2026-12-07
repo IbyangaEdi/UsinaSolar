@@ -100,16 +100,7 @@ body {
 .plant-meta { color: var(--header-ink-2); font-size: 14px; margin-top: 2px; }
 .status-block { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .updated { color: var(--header-ink-2); font-size: 13px; text-align: center; }
-.refresh-btn {
-  font: inherit; font-size: 13px; font-weight: 600; color: #FFFFFF;
-  background: #1E9E74; border: 1px solid transparent;
-  border-radius: 999px; padding: 7px 16px; cursor: pointer;
-  transition: background 0.15s ease;
-}
-.refresh-btn:hover:not(:disabled) { background: #178363; }
-.refresh-btn:active:not(:disabled) { background: #13744F; }
-.refresh-btn:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
-.refresh-btn:disabled { opacity: 0.7; cursor: default; }
+.auto-note { color: var(--header-ink-2); font-size: 12px; text-align: center; opacity: 0.85; }
 
 .pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
 .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
@@ -181,23 +172,23 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
     </div>
     <div class="status-block">
       <span id="statusPill" class="pill pill-good">Gerando normalmente</span>
-      <div class="updated mono">Atualizado 07/12/2026 17:01</div>
-      <button id="refreshBtn" class="refresh-btn">Atualizar agora</button>
+      <div class="updated mono">Atualizado 07/12/2026 17:27</div>
+      <div class="auto-note">Atualiza sozinho a cada 30 minutos</div>
     </div>
   </div>
 
   <div class="kpi-grid">
     <div class="card kpi">
       <div class="kpi-label">Potência agora</div>
-      <div class="kpi-value mono">0,53<span class="unit">kW</span></div>
+      <div class="kpi-value mono">0,14<span class="unit">kW</span></div>
     </div>
     <div class="card kpi">
       <div class="kpi-label">Gerado hoje</div>
-      <div class="kpi-value mono">61,7<span class="unit">kWh</span></div>
+      <div class="kpi-value mono">61,9<span class="unit">kWh</span></div>
     </div>
     <div class="card kpi">
       <div class="kpi-label">Este mês</div>
-      <div class="kpi-value mono">454,7<span class="unit">kWh</span></div>
+      <div class="kpi-value mono">454,9<span class="unit">kWh</span></div>
     </div>
     <div class="card kpi">
       <div class="kpi-label">Neste ano</div>
@@ -205,7 +196,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
     </div>
     <div class="card kpi">
       <div class="kpi-label">Receita hoje</div>
-      <div class="kpi-value mono">R$ 67,87</div>
+      <div class="kpi-value mono">R$ 68,09</div>
     </div>
     <div class="card kpi">
       <div class="kpi-label">Receita no ano</div>
@@ -266,15 +257,137 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
 </div>
 
 <script>
-const curveData = [{"t": "05:00", "kw": 0.0}, {"t": "05:10", "kw": 0.0}, {"t": "05:20", "kw": 0.0}, {"t": "05:30", "kw": 0.0}, {"t": "05:40", "kw": 0.0}, {"t": "05:50", "kw": 0.0}, {"t": "06:00", "kw": 0.0}, {"t": "06:10", "kw": 0.236}, {"t": "06:20", "kw": 0.23}, {"t": "06:30", "kw": 0.322}, {"t": "06:40", "kw": 1.421}, {"t": "06:50", "kw": 2.754}, {"t": "07:00", "kw": 1.573}, {"t": "07:10", "kw": 6.863}, {"t": "07:20", "kw": 3.142}, {"t": "07:30", "kw": 3.477}, {"t": "07:40", "kw": 4.879}, {"t": "07:50", "kw": 4.467}, {"t": "08:00", "kw": 4.095}, {"t": "08:10", "kw": 5.045}, {"t": "08:20", "kw": 4.66}, {"t": "08:30", "kw": 3.611}, {"t": "08:40", "kw": 6.582}, {"t": "08:50", "kw": 5.397}, {"t": "09:00", "kw": 4.508}, {"t": "09:10", "kw": 7.102}, {"t": "09:20", "kw": 6.09}, {"t": "09:30", "kw": 4.953}, {"t": "09:40", "kw": 4.578}, {"t": "09:50", "kw": 5.393}, {"t": "10:00", "kw": 9.343}, {"t": "10:10", "kw": 9.401}, {"t": "10:20", "kw": 8.635}, {"t": "10:30", "kw": 9.393}, {"t": "10:40", "kw": 9.506}, {"t": "10:50", "kw": 9.45}, {"t": "11:00", "kw": 9.471}, {"t": "11:10", "kw": 9.603}, {"t": "11:20", "kw": 9.628}, {"t": "11:30", "kw": 9.422}, {"t": "11:40", "kw": 9.496}, {"t": "11:50", "kw": 9.413}, {"t": "12:00", "kw": 9.068}, {"t": "12:10", "kw": 9.306}, {"t": "12:20", "kw": 9.151}, {"t": "12:30", "kw": 9.166}, {"t": "12:40", "kw": 8.952}, {"t": "12:50", "kw": 9.125}, {"t": "13:00", "kw": 8.695}, {"t": "13:10", "kw": 8.381}, {"t": "13:20", "kw": 8.101}, {"t": "13:30", "kw": 7.869}, {"t": "13:40", "kw": 7.564}, {"t": "13:50", "kw": 7.293}, {"t": "14:00", "kw": 6.881}, {"t": "14:10", "kw": 6.633}, {"t": "14:20", "kw": 6.405}, {"t": "14:30", "kw": 6.014}, {"t": "14:40", "kw": 5.621}, {"t": "14:50", "kw": 5.129}, {"t": "15:00", "kw": 4.557}, {"t": "15:10", "kw": 4.388}, {"t": "15:20", "kw": 3.583}, {"t": "15:30", "kw": 3.678}, {"t": "15:40", "kw": 3.317}, {"t": "15:50", "kw": 2.859}, {"t": "16:00", "kw": 2.835}, {"t": "16:10", "kw": 1.431}, {"t": "16:20", "kw": 1.753}, {"t": "16:30", "kw": 1.274}, {"t": "16:40", "kw": 0.968}, {"t": "16:50", "kw": 0.593}];
-const dailyData = [{"date": "2026-12-07", "kwh": 61.7}];
-const GH_REPO = 'IbyangaEdi/UsinaSolar';
-const GH_WORKFLOW = 'monitor.yml';
-// O botao apenas recarrega a pagina. O painel se atualiza sozinho a cada
-// 30 minutos pelo GitHub Actions. Nao existe token nesta pagina: ela e
-// publica, e qualquer segredo aqui estaria exposto a quem abrisse o site.
-document.getElementById('refreshBtn')?.addEventListener('click', (e) => {
-  e.preventDefault();
-  location.href = location.pathname + '?t=' + Date.now();
-});
+const curveData = [{"t": "05:00", "kw": 0.0}, {"t": "05:10", "kw": 0.0}, {"t": "05:20", "kw": 0.0}, {"t": "05:30", "kw": 0.0}, {"t": "05:40", "kw": 0.0}, {"t": "05:50", "kw": 0.0}, {"t": "06:00", "kw": 0.0}, {"t": "06:10", "kw": 0.236}, {"t": "06:20", "kw": 0.23}, {"t": "06:30", "kw": 0.322}, {"t": "06:40", "kw": 1.421}, {"t": "06:50", "kw": 2.754}, {"t": "07:00", "kw": 1.573}, {"t": "07:10", "kw": 6.863}, {"t": "07:20", "kw": 3.142}, {"t": "07:30", "kw": 3.477}, {"t": "07:40", "kw": 4.879}, {"t": "07:50", "kw": 4.467}, {"t": "08:00", "kw": 4.095}, {"t": "08:10", "kw": 5.045}, {"t": "08:20", "kw": 4.66}, {"t": "08:30", "kw": 3.611}, {"t": "08:40", "kw": 6.582}, {"t": "08:50", "kw": 5.397}, {"t": "09:00", "kw": 4.508}, {"t": "09:10", "kw": 7.102}, {"t": "09:20", "kw": 6.09}, {"t": "09:30", "kw": 4.953}, {"t": "09:40", "kw": 4.578}, {"t": "09:50", "kw": 5.393}, {"t": "10:00", "kw": 9.343}, {"t": "10:10", "kw": 9.401}, {"t": "10:20", "kw": 8.635}, {"t": "10:30", "kw": 9.393}, {"t": "10:40", "kw": 9.506}, {"t": "10:50", "kw": 9.45}, {"t": "11:00", "kw": 9.471}, {"t": "11:10", "kw": 9.603}, {"t": "11:20", "kw": 9.628}, {"t": "11:30", "kw": 9.422}, {"t": "11:40", "kw": 9.496}, {"t": "11:50", "kw": 9.413}, {"t": "12:00", "kw": 9.068}, {"t": "12:10", "kw": 9.306}, {"t": "12:20", "kw": 9.151}, {"t": "12:30", "kw": 9.166}, {"t": "12:40", "kw": 8.952}, {"t": "12:50", "kw": 9.125}, {"t": "13:00", "kw": 8.695}, {"t": "13:10", "kw": 8.381}, {"t": "13:20", "kw": 8.101}, {"t": "13:30", "kw": 7.869}, {"t": "13:40", "kw": 7.564}, {"t": "13:50", "kw": 7.293}, {"t": "14:00", "kw": 6.881}, {"t": "14:10", "kw": 6.633}, {"t": "14:20", "kw": 6.405}, {"t": "14:30", "kw": 6.014}, {"t": "14:40", "kw": 5.621}, {"t": "14:50", "kw": 5.129}, {"t": "15:00", "kw": 4.557}, {"t": "15:10", "kw": 4.388}, {"t": "15:20", "kw": 3.583}, {"t": "15:30", "kw": 3.678}, {"t": "15:40", "kw": 3.317}, {"t": "15:50", "kw": 2.859}, {"t": "16:00", "kw": 2.835}, {"t": "16:10", "kw": 1.431}, {"t": "16:20", "kw": 1.753}, {"t": "16:30", "kw": 1.274}, {"t": "16:40", "kw": 0.968}, {"t": "16:50", "kw": 0.593}, {"t": "17:00", "kw": 0.528}, {"t": "17:10", "kw": 0.319}, {"t": "17:20", "kw": 0.162}];
+const dailyData = [{"date": "2026-12-07", "kwh": 61.9}];
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function fmtBR(n, decimals) {
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+function drawAreaChart(containerId, tooltipId, data, opts) {
+  const container = document.getElementById(containerId);
+  const tooltip = document.getElementById(tooltipId);
+  if (!data || data.length === 0) {
+    container.innerHTML = '<div class="empty-state">Sem dados suficientes ainda.</div>';
+    return;
+  }
+  const width = 1000, height = 220, padL = 4, padR = 4, padT = 14, padB = 24;
+  const values = data.map(d => d.kw);
+  const maxV = Math.max(...values, 0.1);
+  const n = data.length;
+  const x = i => padL + (i / (n - 1 || 1)) * (width - padL - padR);
+  const y = v => height - padB - (v / maxV) * (height - padT - padB);
+
+  const gold = cssVar('--gold');
+  const goldSoft = cssVar('--gold-soft');
+  const border = cssVar('--border');
+  const ink3 = cssVar('--ink-3');
+
+  let path = `M ${x(0)} ${y(values[0])}`;
+  for (let i = 1; i < n; i++) path += ` L ${x(i)} ${y(values[i])}`;
+  const areaPath = `${path} L ${x(n - 1)} ${height - padB} L ${x(0)} ${height - padB} Z`;
+
+  const gridLines = [0.25, 0.5, 0.75, 1].map(f => {
+    const yy = height - padB - f * (height - padT - padB);
+    return `<line x1="${padL}" x2="${width - padR}" y1="${yy}" y2="${yy}" stroke="${border}" stroke-width="1" />`;
+  }).join('');
+
+  const hourTicks = [];
+  for (let h = 0; h <= 24; h += 4) {
+    const idx = data.findIndex(d => d.t === (h < 10 ? '0' + h : h) + ':00');
+    if (idx >= 0) hourTicks.push(`<text x="${x(idx)}" y="${height - 6}" font-size="10" fill="${ink3}" text-anchor="middle">${h}h</text>`);
+  }
+
+  const last = data[n - 1];
+  const svg = `
+  <svg class="chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
+    ${gridLines}
+    <path d="${areaPath}" fill="${goldSoft}" />
+    <path d="${path}" fill="none" stroke="${gold}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="${x(n - 1)}" cy="${y(last.kw)}" r="4" fill="${gold}" stroke="${cssVar('--surface')}" stroke-width="2" />
+    ${hourTicks.join('')}
+    <rect id="${containerId}_hit" x="0" y="0" width="${width}" height="${height}" fill="transparent" style="cursor: crosshair;" />
+  </svg>`;
+  container.innerHTML = svg + tooltip.outerHTML;
+  const newTooltip = document.getElementById(tooltipId);
+  const svgEl = container.querySelector('svg');
+  const hit = document.getElementById(containerId + '_hit');
+
+  hit.addEventListener('mousemove', (e) => {
+    const rect = svgEl.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width;
+    const idx = Math.min(n - 1, Math.max(0, Math.round(relX * (n - 1))));
+    const d = data[idx];
+    const px = (x(idx) / width) * rect.width;
+    const py = (y(d.kw) / height) * rect.height;
+    newTooltip.style.left = px + 'px';
+    newTooltip.style.top = py + 'px';
+    newTooltip.textContent = `${d.t} — ${fmtBR(d.kw, 2)} kW`;
+    newTooltip.classList.add('show');
+  });
+  hit.addEventListener('mouseleave', () => newTooltip.classList.remove('show'));
+}
+
+function drawBarChart(containerId, tooltipId, data) {
+  const container = document.getElementById(containerId);
+  const tooltip = document.getElementById(tooltipId);
+  if (!data || data.length === 0) {
+    container.innerHTML = '<div class="empty-state">O histórico crescerá a cada checagem do monitor.</div>';
+    return;
+  }
+  const width = 640, height = 220, padL = 4, padR = 4, padT = 14, padB = 24;
+  const n = data.length;
+  const maxV = Math.max(...data.map(d => d.kwh), 0.1);
+  const gap = 6;
+  const barW = (width - padL - padR - gap * (n - 1)) / n;
+  const accent = cssVar('--accent');
+  const border = cssVar('--border');
+  const ink3 = cssVar('--ink-3');
+
+  const gridLines = [0.5, 1].map(f => {
+    const yy = height - padB - f * (height - padT - padB);
+    return `<line x1="${padL}" x2="${width - padR}" y1="${yy}" y2="${yy}" stroke="${border}" stroke-width="1" />`;
+  }).join('');
+
+  let bars = '';
+  data.forEach((d, i) => {
+    const bx = padL + i * (barW + gap);
+    const bh = (d.kwh / maxV) * (height - padT - padB);
+    const by = height - padB - bh;
+    bars += `<rect data-i="${i}" x="${bx}" y="${by}" width="${barW}" height="${Math.max(bh,1)}" rx="3" fill="${accent}" style="cursor:pointer;" />`;
+  });
+
+  const labelStep = Math.ceil(n / 6);
+  let labels = '';
+  data.forEach((d, i) => {
+    if (i % labelStep === 0) {
+      const bx = padL + i * (barW + gap) + barW / 2;
+      const short = d.date.slice(5).replace('-', '/');
+      labels += `<text x="${bx}" y="${height - 6}" font-size="10" fill="${ink3}" text-anchor="middle">${short}</text>`;
+    }
+  });
+
+  container.innerHTML = `<svg class="chart" viewBox="0 0 ${width} ${height}">${gridLines}${bars}${labels}</svg>` + tooltip.outerHTML;
+  const newTooltip = document.getElementById(tooltipId);
+  container.querySelectorAll('rect[data-i]').forEach(rect => {
+    rect.addEventListener('mousemove', (e) => {
+      const i = parseInt(rect.getAttribute('data-i'));
+      const d = data[i];
+      const svgRect = container.querySelector('svg').getBoundingClientRect();
+      const bbox = rect.getBBox();
+      newTooltip.style.left = ((bbox.x + bbox.width / 2) / width) * svgRect.width + 'px';
+      newTooltip.style.top = (bbox.y / height) * svgRect.height + 'px';
+      newTooltip.textContent = `${d.date} — ${fmtBR(d.kwh, 2)} kWh`;
+      newTooltip.classList.add('show');
+    });
+    rect.addEventListener('mouseleave', () => newTooltip.classList.remove('show'));
+  });
+}
+
+drawAreaChart('curveWrap', 'curveTooltip', curveData);
+drawBarChart('dailyWrap', 'dailyTooltip', dailyData);
 </script>
