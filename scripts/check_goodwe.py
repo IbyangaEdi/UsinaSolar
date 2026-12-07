@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """
-Monitora a usina GoodWe via SEMS Portal e alerta por e-mail quando um
-microinversor fica parado (ou volta a funcionar) durante o horario em
-que deveria estar gerando. Ao final do dia (disparo de cron dedicado),
-envia tambem um relatorio de fechamento com o resumo do dia.
+Monitora a usina GoodWe e alerta por e-mail quando um microinversor sai do
+estado normal (ou volta a ele) durante o horario em que deveria estar
+gerando. Ao final do dia (disparo dedicado via IS_DAILY_REPORT) envia o
+relatorio de fechamento.
 
-Versao para rodar em CI (GitHub Actions): le credenciais de variaveis
-de ambiente e usa caminhos relativos ao repositorio (data/).
+Le a API SEMS+ (semsplus.goodwe.com / us-gateway.semsportal.com) atraves de
+semsplus.py. O portal antigo (semsportal.com) foi abandonado pela GoodWe em
+10/11/2026: ele ainda responde "sucesso", mas com dados vazios.
 
-Uso: python3 scripts/check_goodwe.py
+Credenciais: variaveis de ambiente quando rodando em CI, senao
+credentials.env ao lado deste arquivo.
+
+Uso: python3 check_goodwe.py
 Saida (stdout, ultima linha): OK | ALERT | RECOVERED | REPORT | ERROR
 """
 import csv
@@ -16,113 +20,92 @@ import json
 import os
 import re
 import smtplib
-import time
-import urllib.error
-import urllib.request
+import sys
 from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from semsplus import SemsPlus  # noqa: E402
+
 BRAZIL_TZ = timezone(timedelta(hours=-3))
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATE_PATH = os.path.join(REPO_ROOT, "data", "state.json")
-LOG_PATH = os.path.join(REPO_ROOT, "data", "monitor.log")
-HISTORY_PATH = os.path.join(REPO_ROOT, "data", "history.csv")
+# No repositorio os scripts ficam em scripts/ e os dados em data/ na raiz.
+# Na maquina do Edval tudo mora na mesma pasta (~/.goodwe-monitor).
+ROOT = os.path.dirname(os.path.abspath(__file__))
+_PARENT = os.path.dirname(ROOT)
+DATA_DIR = next((d for d in (os.path.join(ROOT, "data"), os.path.join(_PARENT, "data"))
+                 if os.path.isdir(d)), ROOT)
+STATE_PATH = os.path.join(DATA_DIR, "state.json")
+LOG_PATH = os.path.join(DATA_DIR, "monitor.log")
+HISTORY_PATH = os.path.join(DATA_DIR, "history.csv")
+
+STATION_ID = "33ce298a-1da6-44d1-8357-b4c1bb810deb"
 
 DAYLIGHT_START_HOUR = 7
 DAYLIGHT_END_HOUR = 17
-ZERO_THRESHOLD = 2
 
-
-def _urlopen_retry(req, timeout=25, attempts=2):
-    for attempt in range(attempts):
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read().decode()
-        except Exception:
-            if attempt == attempts - 1:
-                raise
-            time.sleep(2)
+# A API SEMS+ devolve um status numerico por dispositivo. 5 = gerando
+# normalmente (observado com as 5 unidades em producao em 07/12/2026).
+# Qualquer outro valor conta como anormal.
+STATUS_NORMAL = 5
+# Quantas leituras anormais seguidas antes de alarmar. Evita alarme por uma
+# unica leitura ruidosa ou por um hiccup de comunicacao.
+ABNORMAL_THRESHOLD = 2
 
 
 def log(msg):
-    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+    os.makedirs(os.path.dirname(LOG_PATH) or ".", exist_ok=True)
     with open(LOG_PATH, "a") as f:
         f.write(f"{datetime.now(BRAZIL_TZ).isoformat(timespec='seconds')} {msg}\n")
 
 
-def creds_from_env():
+def creds():
     required = ["SEMS_ACCOUNT", "SEMS_PASSWORD", "ZOHO_SMTP_HOST", "ZOHO_SMTP_PORT",
                 "ZOHO_USER", "ZOHO_PASSWORD", "ALERT_TO"]
-    return {k: os.environ[k] for k in required}
+    if all(k in os.environ for k in required):
+        return {k: os.environ[k] for k in required}
+    values = {}
+    path = os.path.join(ROOT, "credentials.env")
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                values[k] = v.strip()
+    missing = [k for k in required if k not in values]
+    if missing:
+        raise RuntimeError("faltam credenciais: %s" % ", ".join(missing))
+    return values
 
 
 def load_state():
+    state = {}
     if os.path.exists(STATE_PATH):
         with open(STATE_PATH) as f:
             state = json.load(f)
-    else:
-        state = {}
     state.setdefault("inverters", {})
     return state
 
 
 def save_state(state):
-    os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
+    os.makedirs(os.path.dirname(STATE_PATH) or ".", exist_ok=True)
     with open(STATE_PATH, "w") as f:
         json.dump(state, f)
 
 
-def sems_login(account, pwd):
-    url = "https://www.semsportal.com/api/v2/Common/CrossLogin"
-    body = json.dumps({
-        "account": account, "pwd": pwd, "agreement_agreement": 0, "is_local": True,
-    }).encode()
-    req = urllib.request.Request(url, data=body, method="POST", headers={
-        "Content-Type": "application/json;charset=UTF-8",
-        "Token": json.dumps({"version": "v2.1.0", "client": "web", "language": "en"}),
-    })
-    payload = json.loads(_urlopen_retry(req))
-    if payload.get("hasError"):
-        raise RuntimeError(f"SEMS login failed: {payload.get('msg')}")
-    return payload["data"]
+def send_email(c, subject, body_text):
+    msg = MIMEText(body_text, "plain", "utf-8")
+    msg["Subject"] = subject
+    msg["From"] = c["ZOHO_USER"]
+    msg["To"] = c["ALERT_TO"]
+    with smtplib.SMTP(c["ZOHO_SMTP_HOST"], int(c["ZOHO_SMTP_PORT"]), timeout=20) as server:
+        server.starttls()
+        server.login(c["ZOHO_USER"], c["ZOHO_PASSWORD"])
+        server.send_message(msg)
 
 
-def build_token_header(login_data):
-    return json.dumps({
-        "uid": login_data["uid"], "timestamp": login_data["timestamp"], "token": login_data["token"],
-        "client": login_data["client"], "version": login_data["version"], "language": login_data["language"],
-    })
-
-
-def sems_get_station(token_header):
-    url = "https://www.semsportal.com/api/PowerStationMonitor/QueryPowerStationMonitor"
-    req = urllib.request.Request(url, data=json.dumps({}).encode(), method="POST", headers={
-        "Content-Type": "application/json;charset=UTF-8", "Token": token_header,
-    })
-    payload = json.loads(_urlopen_retry(req))
-    if payload.get("hasError"):
-        raise RuntimeError(f"SEMS query failed: {payload.get('msg')}")
-    stations = payload["data"]["list"]
-    if not stations:
-        raise RuntimeError("Nenhuma usina encontrada na conta SEMS")
-    return stations[0]
-
-
-def sems_get_detail(pid, token_header):
-    if not pid:
-        return {}
-    url = "https://www.semsportal.com/api/v2/PowerStation/GetMonitorDetailByPowerstationId"
-    req = urllib.request.Request(url, data=json.dumps({"powerStationId": pid}).encode(), method="POST", headers={
-        "Content-Type": "application/json;charset=UTF-8", "Token": token_header,
-    })
-    try:
-        payload = json.loads(_urlopen_retry(req))
-    except Exception:
-        return {}
-    if payload.get("hasError"):
-        return {}
-    return payload.get("data") or {}
+def in_daylight_window(now):
+    return DAYLIGHT_START_HOUR <= now.hour < DAYLIGHT_END_HOUR
 
 
 NUM_RE = re.compile(r"-?\d+(\.\d+)?")
@@ -135,42 +118,11 @@ def parse_number(text):
     return float(m.group()) if m else 0.0
 
 
-def get_inverters(detail):
-    inverters = []
-    for e in detail.get("equipment") or []:
-        name = (e.get("title") or "Microinversor").replace("Edval", "6").replace("Edenise", "24").strip()
-        inverters.append({
-            "name": name,
-            "sn": e.get("sn", ""),
-            "power": parse_number(e.get("powerGeneration")),
-        })
-    return inverters
-
-
-def send_email(creds, subject, body_text):
-    msg = MIMEText(body_text, "plain", "utf-8")
-    msg["Subject"] = subject
-    msg["From"] = creds["ZOHO_USER"]
-    msg["To"] = creds["ALERT_TO"]
-    with smtplib.SMTP(creds["ZOHO_SMTP_HOST"], int(creds["ZOHO_SMTP_PORT"]), timeout=20) as server:
-        server.starttls()
-        server.login(creds["ZOHO_USER"], creds["ZOHO_PASSWORD"])
-        server.send_message(msg)
-
-
-def in_daylight_window(now):
-    return DAYLIGHT_START_HOUR <= now.hour < DAYLIGHT_END_HOUR
-
-
 def read_today_history(today_str):
     if not os.path.exists(HISTORY_PATH):
         return []
-    rows = []
     with open(HISTORY_PATH) as f:
-        for row in csv.DictReader(f):
-            if row["timestamp"].startswith(today_str):
-                rows.append(row)
-    return rows
+        return [r for r in csv.DictReader(f) if r["timestamp"].startswith(today_str)]
 
 
 def read_today_events(today_str):
@@ -180,11 +132,10 @@ def read_today_events(today_str):
     events = []
     with open(LOG_PATH) as f:
         for line in f:
-            if not line.startswith(today_str):
-                continue
-            m = pattern.match(line.strip())
-            if m:
-                events.append({"time": m.group(1), "type": m.group(2), "detail": m.group(3)})
+            if line.startswith(today_str):
+                m = pattern.match(line.strip())
+                if m:
+                    events.append({"time": m.group(1), "type": m.group(2), "detail": m.group(3)})
     return events
 
 
@@ -198,9 +149,7 @@ def build_daily_report(name, now, today_str):
         peak_pac = parse_number(peak_row["pac_kw"])
         peak_time = peak_row["timestamp"][11:16]
     else:
-        eday_final = 0.0
-        peak_pac = 0.0
-        peak_time = "-"
+        eday_final, peak_pac, peak_time = 0.0, 0.0, "-"
 
     lines = [
         f"Relatorio de fechamento - {name}",
@@ -213,7 +162,7 @@ def build_daily_report(name, now, today_str):
     if events:
         lines.append(f"Eventos do dia ({len(events)}):")
         for ev in events:
-            title = "parou de gerar" if ev["type"] == "ALERT" else "voltou a gerar"
+            title = "saiu do normal" if ev["type"] == "ALERT" else "voltou ao normal"
             lines.append(f"- {ev['time'][11:16]} {title}: {ev['detail']}")
     else:
         lines.append("Nenhum evento de falha registrado hoje - tudo funcionou normalmente.")
@@ -223,101 +172,123 @@ def build_daily_report(name, now, today_str):
     return subject, "\n".join(lines)
 
 
-def record_history(now, station):
+def record_history(now, pac, eday, emonth, eyear, status):
     new_file = not os.path.exists(HISTORY_PATH)
-    os.makedirs(os.path.dirname(HISTORY_PATH), exist_ok=True)
+    os.makedirs(os.path.dirname(HISTORY_PATH) or ".", exist_ok=True)
     with open(HISTORY_PATH, "a") as f:
         if new_file:
             f.write("timestamp,pac_kw,eday_kwh,emonth_kwh,etotal_kwh,status\n")
-        f.write(
-            f"{now.isoformat(timespec='minutes')},{station.get('pac', 0.0)},"
-            f"{station.get('eday', 0.0)},{station.get('emonth', 0.0)},"
-            f"{station.get('etotal', 0.0)},{station.get('status')}\n"
-        )
+        f.write(f"{now.isoformat(timespec='minutes')},{pac},{eday},{emonth},{eyear},{status}\n")
+
+
+def collect(client, now):
+    """Le a usina na API SEMS+ e devolve o que o monitor precisa."""
+    flow = client.flow(STATION_ID) or {}
+    today = now.date()
+    first_of_month = today.replace(day=1)
+    first_of_year = today.replace(month=1, day=1)
+
+    def energy(dimension, start, end):
+        d = client.production({
+            "stationId": STATION_ID,
+            "items": ["profitProStats", "proSystemTotalStats"],
+            "dimension": dimension,
+            "isReport": False,
+            "startTime": f"{start} 00:00:00",
+            "endTime": f"{end} 23:59:59",
+        }) or {}
+        return float(d.get("proSystemTotalStats") or 0.0)
+
+    return {
+        "name": flow.get("name") or "usina",
+        "pac": float(flow.get("pAc") or 0.0),
+        "status": flow.get("status"),
+        "eday": energy("day", today, today),
+        "emonth": energy("month", first_of_month, today),
+        "eyear": energy("year", first_of_year, today),
+        "inverters": client.devices(STATION_ID),
+    }
 
 
 def main():
-    creds = creds_from_env()
+    c = creds()
     now = datetime.now(BRAZIL_TZ)
     state = load_state()
 
     try:
-        login_data = sems_login(creds["SEMS_ACCOUNT"], creds["SEMS_PASSWORD"])
-        token_header = build_token_header(login_data)
-        station = sems_get_station(token_header)
-        detail = sems_get_detail(station.get("powerstation_id"), token_header)
+        client = SemsPlus(c["SEMS_ACCOUNT"], c["SEMS_PASSWORD"])
+        client.login()
+        data = collect(client, now)
     except Exception as e:
-        log(f"ERROR checking SEMS: {e}")
+        log(f"ERROR checking SEMS+: {e}")
         print("ERROR")
         return
 
-    pac = station.get("pac", 0.0)
-    name = station.get("stationname", "usina")
+    name = data["name"]
     daylight = in_daylight_window(now)
-    log(f"pac={pac}kW status={station.get('status')} daylight={daylight}")
-    record_history(now, station)
+    log(f"pac={data['pac']}kW status={data['status']} daylight={daylight} "
+        f"eday={data['eday']} inversores={len(data['inverters'])}")
+    record_history(now, data["pac"], data["eday"], data["emonth"], data["eyear"], data["status"])
 
     emails = []
 
-    # --- cada microinversor individualmente ---
-    # a usina pode continuar gerando (pac > 0) mesmo com uma ou mais
-    # unidades paradas, entao o alerta e sempre por unidade, nao pelo total.
+    # Alerta por unidade: a usina pode continuar gerando no total mesmo com um
+    # microinversor parado, entao o criterio nunca e o total.
     inv_state = state["inverters"]
     newly_down, newly_recovered = [], []
-    for inv in get_inverters(detail):
-        key = inv["sn"] or inv["name"]
+    for inv in data["inverters"]:
+        key = inv.get("sn") or inv.get("name")
+        label = f"{inv.get('name') or key} ({key})"
         s = inv_state.setdefault(key, {"consecutive_zero": 0, "alert_active": False})
         if not daylight:
             s["consecutive_zero"] = 0
             continue
-        if inv["power"] <= 0.0:
+        if inv.get("status") != STATUS_NORMAL:
             s["consecutive_zero"] = s.get("consecutive_zero", 0) + 1
-            if s["consecutive_zero"] >= ZERO_THRESHOLD and not s.get("alert_active"):
+            if s["consecutive_zero"] >= ABNORMAL_THRESHOLD and not s.get("alert_active"):
                 s["alert_active"] = True
-                newly_down.append(inv["name"])
-                log(f"EVENT ALERT microinversor={inv['name']} sn={inv['sn']}")
+                newly_down.append(f"{label} - status {inv.get('status')}")
+                log(f"EVENT ALERT microinversor={inv.get('name')} sn={key} status={inv.get('status')}")
         else:
             s["consecutive_zero"] = 0
             if s.get("alert_active"):
                 s["alert_active"] = False
-                newly_recovered.append(inv["name"])
-                log(f"EVENT RECOVERED microinversor={inv['name']} sn={inv['sn']}")
+                newly_recovered.append(label)
+                log(f"EVENT RECOVERED microinversor={inv.get('name')} sn={key}")
 
     if newly_down:
         emails.append((
-            f"[ALERTA] {len(newly_down)} microinversor(es) parado(s) em {name}",
-            "Os seguintes microinversores estao com geracao zerada durante o "
-            "horario de sol, mesmo com a usina no total ainda gerando:\n\n"
+            f"[ALERTA] {len(newly_down)} microinversor(es) fora do normal em {name}",
+            "Os seguintes microinversores sairam do estado normal durante o "
+            "horario de sol:\n\n"
             + "\n".join(f"- {n}" for n in newly_down)
-            + f"\n\nHorario: {now.strftime('%d/%m/%Y %H:%M')}\n\n"
-            "Verifique cada unidade no SEMS Portal.",
+            + f"\n\nHorario: {now.strftime('%d/%m/%Y %H:%M')}\n"
+            f"Usina no total: {data['pac']:.2f} kW agora, {data['eday']:.1f} kWh hoje.\n\n"
+            "Verifique cada unidade em https://semsplus.goodwe.com",
         ))
     if newly_recovered:
         emails.append((
-            f"[GoodWe] {len(newly_recovered)} microinversor(es) voltou/voltaram a gerar em {name}",
-            "Os seguintes microinversores voltaram a gerar normalmente:\n\n"
+            f"[GoodWe] {len(newly_recovered)} microinversor(es) voltou/voltaram ao normal em {name}",
+            "Os seguintes microinversores voltaram ao estado normal:\n\n"
             + "\n".join(f"- {n}" for n in newly_recovered)
             + f"\n\nHorario: {now.strftime('%d/%m/%Y %H:%M')}\n",
         ))
 
-    # --- relatorio de fechamento do dia ---
-    # disparado apenas pelo cron dedicado (30 22 * * * UTC = 19:30 BR),
-    # identificado pelo workflow via IS_DAILY_REPORT.
-    is_daily_report = os.environ.get("IS_DAILY_REPORT") == "true"
-    if is_daily_report:
-        today_str = now.date().isoformat()
-        emails.append(build_daily_report(name, now, today_str))
+    if os.environ.get("IS_DAILY_REPORT") == "true":
+        emails.append(build_daily_report(name, now, now.date().isoformat()))
 
     save_state(state)
 
     status = "OK"
     for subject, body in emails:
         try:
-            send_email(creds, subject, body)
+            send_email(c, subject, body)
         except Exception as e:
             log(f"ERROR sending email ({subject}): {e}")
         if "ALERTA" in subject:
             status = "ALERT"
+        elif "voltou" in subject and status == "OK":
+            status = "RECOVERED"
         elif "Fechamento" in subject and status == "OK":
             status = "REPORT"
     print(status)

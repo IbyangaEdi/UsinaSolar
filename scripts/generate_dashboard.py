@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Busca dados atuais da usina GoodWe no SEMS Portal e gera o arquivo
-index.html (snapshot estatico, com JS inline sem chamadas externas).
+Busca dados atuais da usina GoodWe na API SEMS+ e gera o arquivo index.html
+(snapshot estatico, com JS inline sem chamadas externas).
 
-Versao para rodar em CI (GitHub Actions): le credenciais de variaveis
-de ambiente e usa caminhos relativos ao repositorio.
+A GoodWe migrou a usina do portal antigo (semsportal.com) para o SEMS+ em
+10/11/2026. Toda a leitura de dados vive em semsplus.py; este arquivo so
+monta o HTML.
 
 Uso: python3 scripts/generate_dashboard.py
 Saida: escreve index.html na raiz do repositorio
@@ -14,19 +15,26 @@ import csv
 import json
 import os
 import re
-import time
-import urllib.request
+import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from semsplus import SemsPlus  # noqa: E402
 
 BRAZIL_TZ = timezone(timedelta(hours=-3))
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_PATH = os.path.join(REPO_ROOT, "data", "monitor.log")
-HISTORY_PATH = os.path.join(REPO_ROOT, "data", "history.csv")
+if not os.path.isdir(os.path.join(REPO_ROOT, "data")):
+    REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
+_DATA = os.path.join(REPO_ROOT, "data")
+DATA_DIR = _DATA if os.path.isdir(_DATA) else REPO_ROOT
+LOG_PATH = os.path.join(DATA_DIR, "monitor.log")
+HISTORY_PATH = os.path.join(DATA_DIR, "history.csv")
 OUTPUT_PATH = os.path.join(REPO_ROOT, "index.html")
 FONT_PATH = os.path.join(REPO_ROOT, "assets", "inter-variable.woff2")
 
+STATION_ID = "33ce298a-1da6-44d1-8357-b4c1bb810deb"
 GITHUB_REPO_SLUG = "IbyangaEdi/UsinaSolar"
 GITHUB_WORKFLOW_FILE = "monitor.yml"
 
@@ -44,61 +52,26 @@ def fmt_br_compact(value, decimals=2, threshold=1000):
 
 
 def creds_from_env():
+    """Em CI le do ambiente; na maquina do Edval, de credentials.env."""
+    values = {}
+    local = os.path.join(os.path.dirname(os.path.abspath(__file__)), "credentials.env")
+    if os.path.exists(local):
+        with open(local) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    values[k] = v.strip()
+    get = lambda k, d=None: os.environ.get(k) or values.get(k) or d
+    account, password = get("SEMS_ACCOUNT"), get("SEMS_PASSWORD")
+    if not account or not password:
+        raise RuntimeError("SEMS_ACCOUNT/SEMS_PASSWORD nao encontrados")
     return {
-        "SEMS_ACCOUNT": os.environ["SEMS_ACCOUNT"],
-        "SEMS_PASSWORD": os.environ["SEMS_PASSWORD"],
-        "PUBLIC_DISPLAY_NAME": os.environ.get("PUBLIC_DISPLAY_NAME", "Usina Solar"),
-        "GH_DISPATCH_TOKEN": os.environ.get("GH_DISPATCH_TOKEN", ""),
+        "SEMS_ACCOUNT": account,
+        "SEMS_PASSWORD": password,
+        "PUBLIC_DISPLAY_NAME": get("PUBLIC_DISPLAY_NAME", "Usina Solar"),
+        "GH_DISPATCH_TOKEN": get("GH_DISPATCH_TOKEN", ""),
     }
-
-
-def call(url, body_obj, token_header=None):
-    headers = {"Content-Type": "application/json;charset=UTF-8"}
-    if token_header:
-        headers["Token"] = token_header
-    else:
-        headers["Token"] = json.dumps({"version": "v2.1.0", "client": "web", "language": "en"})
-    req_body = json.dumps(body_obj).encode()
-    for attempt in range(2):
-        try:
-            req = urllib.request.Request(url, data=req_body, method="POST", headers=headers)
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                return json.loads(resp.read().decode())
-        except Exception:
-            if attempt == 1:
-                raise
-            time.sleep(2)
-
-
-def sems_login(account, pwd):
-    payload = call("https://www.semsportal.com/api/v2/Common/CrossLogin", {
-        "account": account, "pwd": pwd, "agreement_agreement": 0, "is_local": True,
-    })
-    if payload.get("hasError"):
-        raise RuntimeError(f"SEMS login failed: {payload.get('msg')}")
-    d = payload["data"]
-    return json.dumps({
-        "uid": d["uid"], "timestamp": d["timestamp"], "token": d["token"],
-        "client": d["client"], "version": d["version"], "language": d["language"],
-    })
-
-
-def get_station(token_header):
-    payload = call("https://www.semsportal.com/api/PowerStationMonitor/QueryPowerStationMonitor", {}, token_header)
-    if payload.get("hasError"):
-        raise RuntimeError(f"SEMS query failed: {payload.get('msg')}")
-    return payload["data"]["list"][0]
-
-
-def get_detail(pid, token_header):
-    try:
-        payload = call("https://www.semsportal.com/api/v2/PowerStation/GetMonitorDetailByPowerstationId",
-                        {"powerStationId": pid}, token_header)
-    except Exception:
-        return {}
-    if payload.get("hasError"):
-        return {}
-    return payload.get("data") or {}
 
 
 NUM_RE = re.compile(r"-?\d+(\.\d+)?")
@@ -107,40 +80,83 @@ NUM_RE = re.compile(r"-?\d+(\.\d+)?")
 def parse_number(text):
     if not text:
         return 0.0
-    m = NUM_RE.search(text)
+    m = NUM_RE.search(str(text))
     return float(m.group()) if m else 0.0
 
 
-def get_inverters(detail, in_window):
-    inverters = []
-    for e in detail.get("equipment") or []:
-        power = parse_number(e.get("powerGeneration"))
-        eday = parse_number(e.get("eday"))
-        if power > 0:
-            state = "good"
-        elif in_window:
-            state = "critical"
-        else:
-            state = "neutral"
-        name = e.get("title", "Microinversor").replace("Edval", "6").replace("Edenise", "24").strip()
-        inverters.append({
-            "name": name, "sn": e.get("sn", ""), "power": power, "eday": eday, "state": state,
-        })
-    return inverters
+# status numerico por dispositivo na API SEMS+: 5 = gerando normalmente.
+STATUS_NORMAL = 5
 
 
-def get_today_curve(pid, token_header, date_str):
+def collect(client, now):
+    """Le tudo que o painel precisa da API SEMS+ numa so passada."""
+    today = now.date()
+    flow = client.flow(STATION_ID) or {}
+    info = client.basic_info(STATION_ID) or {}
+
+    def energy(dimension, start, end):
+        d = client.production({
+            "stationId": STATION_ID,
+            "items": ["profitProStats", "proSystemTotalStats"],
+            "dimension": dimension,
+            "isReport": False,
+            "startTime": "%s 00:00:00" % start,
+            "endTime": "%s 23:59:59" % end,
+        }) or {}
+        return (float(d.get("proSystemTotalStats") or 0.0),
+                float(d.get("profitProStats") or 0.0))
+
+    eday, income_day = energy("day", today, today)
+    emonth, _ = energy("month", today.replace(day=1), today)
+    eyear, income_year = energy("year", today.replace(month=1, day=1), today)
+
     try:
-        payload = call("https://www.semsportal.com/api/v2/Charts/GetPlantPowerChart", {
-            "id": pid, "date": date_str, "range": 2, "chartIndexId": "8", "isDetailFull": "",
-        }, token_header)
+        weather = client.weather(STATION_ID, info.get("longitude"), info.get("latitude")) or {}
     except Exception:
-        return []
-    lines = payload.get("data", {}).get("lines") or []
-    for line in lines:
-        if line.get("key") == "PCurve_Power_PV":
-            return [{"t": p["x"], "kw": round((p["y"] or 0.0) / 1000.0, 3)} for p in line.get("xy", [])]
-    return []
+        weather = {}
+
+    return {
+        "name": flow.get("name") or info.get("name") or "Usina",
+        "pac": float(flow.get("pAc") or 0.0),
+        "status": flow.get("status"),
+        "capacity": float(info.get("installedPower") or 0.0),
+        "location": info.get("address") or info.get("detailAddress") or "",
+        "eday": eday, "emonth": emonth, "eyear": eyear,
+        "income_day": income_day, "income_year": income_year,
+        "weather": weather,
+        "inverters": client.devices(STATION_ID),
+        "curve": client.power_curve(STATION_ID, today.isoformat()),
+    }
+
+
+def build_curve(points):
+    """Converte a curva da API (1 ponto por minuto, kW) em pontos de 10 min."""
+    out = []
+    for p in points:
+        tp = str(p.get("tp") or "")
+        if len(tp) < 16:
+            continue
+        hhmm = tp[11:16]
+        if not hhmm.endswith(("0", "5")) or int(hhmm[3:5]) % 10:
+            continue
+        out.append({"t": hhmm, "kw": round(float(p.get("power") or 0.0), 3)})
+    return out
+
+
+def build_inverters(data):
+    """A API SEMS+ nao expoe potencia por unidade, so o status por unidade."""
+    out = []
+    for inv in data["inverters"]:
+        normal = inv.get("status") == STATUS_NORMAL
+        out.append({
+            "name": inv.get("name") or inv.get("sn") or "Microinversor",
+            "sn": inv.get("sn", ""),
+            "model": inv.get("model", ""),
+            "ok": normal,
+            "state": "ok" if normal else "down",
+            "label": "Normal" if normal else "Status %s" % inv.get("status"),
+        })
+    return out
 
 
 def read_daily_history(days=14):
@@ -382,7 +398,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
       <div class="kpi-value mono">__EMONTH__<span class="unit">kWh</span></div>
     </div>
     <div class="card kpi">
-      <div class="kpi-label">Total histórico</div>
+      <div class="kpi-label">Neste ano</div>
       <div class="kpi-value mono">__ETOTAL__<span class="unit">kWh</span></div>
     </div>
     <div class="card kpi">
@@ -390,7 +406,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
       <div class="kpi-value mono">R$ __INCOME_DAY__</div>
     </div>
     <div class="card kpi">
-      <div class="kpi-label">Receita total</div>
+      <div class="kpi-label">Receita no ano</div>
       <div class="kpi-value mono">R$ __INCOME_TOTAL__</div>
     </div>
   </div>
@@ -399,7 +415,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
     <div class="chart-head">
       <div>
         <div class="section-title">Curva de geração de hoje</div>
-        <div class="section-sub">Potência instantânea (kW), leituras a cada 5 minutos</div>
+        <div class="section-sub">Potência instantânea (kW), leituras a cada 10 minutos</div>
       </div>
     </div>
     <div class="chart-wrap" id="curveWrap">
@@ -432,7 +448,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
         <div class="info-row"><span>Clima</span><span>__WEATHER_COND__</span></div>
         <div class="info-row"><span>Temperatura</span><span>__WEATHER_TEMP__ &deg;C</span></div>
         <div class="info-row"><span>Umidade</span><span>__WEATHER_HUM__%</span></div>
-        <div class="info-row"><span>Nebulosidade</span><span>__WEATHER_CLOUD__%</span></div>
+        <div class="info-row"><span>Mín/Máx hoje</span><span>__WEATHER_CLOUD__</span></div>
         <div class="info-row"><span>Vento</span><span>__WEATHER_WIND__</span></div>
       </div>
     </div>
@@ -444,7 +460,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
     <div class="events" id="eventsList">__EVENTS_HTML__</div>
   </div>
 
-  <footer>Painel atualizado automaticamente via GitHub Actions &middot; dados do SEMS Portal (GoodWe)</footer>
+  <footer>Painel atualizado automaticamente via GitHub Actions &middot; dados do SEMS+ (GoodWe)</footer>
 </div>
 
 <script>
@@ -618,6 +634,19 @@ refreshBtn.addEventListener('click', async () => {
 """
 
 
+WEATHER_ICONS = {
+    "100": "Céu limpo", "101": "Nublado", "102": "Poucas nuvens", "103": "Parcialmente nublado",
+    "104": "Encoberto", "150": "Céu limpo", "153": "Parcialmente nublado",
+    "300": "Pancadas de chuva", "301": "Chuva forte", "305": "Chuva fraca",
+    "306": "Chuva moderada", "307": "Chuva forte", "350": "Pancadas de chuva",
+    "399": "Chuva", "400": "Neve", "500": "Névoa", "501": "Neblina",
+}
+
+
+def weather_text(w):
+    return WEATHER_ICONS.get(str(w.get("weatherIcon", "")), "-")
+
+
 def esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -633,29 +662,33 @@ def redact_location(raw):
 
 def main():
     creds = creds_from_env()
-    token_header = sems_login(creds["SEMS_ACCOUNT"], creds["SEMS_PASSWORD"])
-    station = get_station(token_header)
-    pid = station["powerstation_id"]
-    detail = get_detail(pid, token_header)
-    station["kpi"] = detail.get("kpi") or {}
     now = datetime.now(BRAZIL_TZ)
-    today = now.date().isoformat()
-    curve = get_today_curve(pid, token_header, today)
+
+    client = SemsPlus(creds["SEMS_ACCOUNT"], creds["SEMS_PASSWORD"])
+    client.login()
+    data = collect(client, now)
+
+    curve = build_curve(data["curve"])
     daily = read_daily_history()
     events = read_events()
 
-    pac = station.get("pac", 0.0)
+    pac = data["pac"]
     in_window = 7 <= now.hour < 17
-    inverters = get_inverters(detail, in_window)
+    inverters = build_inverters(data)
+    caidos = [i for i in inverters if not i["ok"]]
 
-    if pac > 0.0:
+    if caidos:
+        status_pill = ('<span id="statusPill" class="pill pill-critical">'
+                       '%d de %d microinversores fora do normal</span>'
+                       % (len(caidos), len(inverters)))
+    elif pac > 0.0:
         status_pill = '<span id="statusPill" class="pill pill-good">Gerando normalmente</span>'
     elif in_window:
         status_pill = '<span id="statusPill" class="pill pill-critical">Sem geração no horário esperado</span>'
     else:
         status_pill = '<span id="statusPill" class="pill pill-neutral">Fora do horário de geração</span>'
 
-    weather = (station.get("weather") or {}).get("HeWeather6", [{}])[0].get("now", {})
+    weather = data["weather"] or {}
 
     if events:
         rows = []
@@ -674,7 +707,7 @@ def main():
     if inverters:
         cards = []
         for inv in inverters:
-            metric = f"{fmt_br(inv['power'], 2)} kW agora · {fmt_br(inv['eday'], 1)} kWh hoje"
+            metric = f"{inv['label']} · {inv['model']}" if inv['model'] else inv['label']
             cards.append(
                 f'<div class="inverter-card"><div class="inverter-dot {inv["state"]}"></div>'
                 f'<div class="inverter-info"><div class="inverter-name">{esc(inv["name"])}</div>'
@@ -686,22 +719,22 @@ def main():
 
     html = HTML_TEMPLATE
     replacements = {
-        "__STATION_NAME__": esc(creds.get("PUBLIC_DISPLAY_NAME") or station.get("stationname", "Usina")),
-        "__LOCATION__": esc(redact_location(station.get("location", ""))),
-        "__CAPACITY__": fmt_br(station.get("capacity", 0.0), 1),
+        "__STATION_NAME__": esc(creds.get("PUBLIC_DISPLAY_NAME") or data["name"]),
+        "__LOCATION__": esc(redact_location(data["location"])),
+        "__CAPACITY__": fmt_br(data["capacity"], 1),
         "__STATUS_PILL__": status_pill,
         "__UPDATED_AT__": now.strftime("%d/%m/%Y %H:%M"),
         "__PAC__": fmt_br_compact(pac, 2),
-        "__EDAY__": fmt_br_compact(station.get('eday', 0.0), 1),
-        "__EMONTH__": fmt_br_compact(station.get('emonth', 0.0), 1),
-        "__ETOTAL__": fmt_br_compact(station.get('etotal', 0.0), 1),
-        "__INCOME_DAY__": fmt_br_compact(station.get('eday_income', 0.0), 2),
-        "__INCOME_TOTAL__": fmt_br_compact((station.get('kpi') or {}).get('total_income', 0.0), 2) if station.get("kpi") else "-",
-        "__WEATHER_COND__": esc(weather.get("cond_txt", "-")),
-        "__WEATHER_TEMP__": esc(weather.get("tmp", "-")),
-        "__WEATHER_HUM__": esc(weather.get("hum", "-")),
-        "__WEATHER_CLOUD__": esc(weather.get("cloud", "-")),
-        "__WEATHER_WIND__": esc(f"{weather.get('wind_dir', '')} {weather.get('wind_spd', '-')} km/h".strip()),
+        "__EDAY__": fmt_br_compact(data["eday"], 1),
+        "__EMONTH__": fmt_br_compact(data["emonth"], 1),
+        "__ETOTAL__": fmt_br_compact(data["eyear"], 1),
+        "__INCOME_DAY__": fmt_br_compact(data["income_day"], 2),
+        "__INCOME_TOTAL__": fmt_br_compact(data["income_year"], 2),
+        "__WEATHER_COND__": esc(weather_text(weather)),
+        "__WEATHER_TEMP__": esc(weather.get("temp", "-")),
+        "__WEATHER_HUM__": esc(weather.get("humidity", "-")),
+        "__WEATHER_CLOUD__": esc("%s-%s °C" % (weather.get("minTemp", "-"), weather.get("maxTemp", "-"))),
+        "__WEATHER_WIND__": esc("%s km/h" % weather.get("windSpeed", "-")),
         "__EVENTS_HTML__": events_html,
         "__INVERTERS_HTML__": inverters_html,
         "__INTER_FONT_BASE64__": base64.b64encode(open(FONT_PATH, "rb").read()).decode(),
