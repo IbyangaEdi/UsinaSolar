@@ -70,7 +70,6 @@ def creds_from_env():
         "SEMS_ACCOUNT": account,
         "SEMS_PASSWORD": password,
         "PUBLIC_DISPLAY_NAME": get("PUBLIC_DISPLAY_NAME", "Usina Solar"),
-        "GH_DISPATCH_TOKEN": get("GH_DISPATCH_TOKEN", ""),
     }
 
 
@@ -468,167 +467,12 @@ const curveData = __CURVE_JSON__;
 const dailyData = __DAILY_JSON__;
 const GH_REPO = '__GH_REPO_SLUG__';
 const GH_WORKFLOW = '__GH_WORKFLOW_FILE__';
-const GH_TOKEN = atob('__GH_DISPATCH_TOKEN_B64__');
-
-function cssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-function fmtBR(n, decimals) {
-  return n.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
-
-function drawAreaChart(containerId, tooltipId, data, opts) {
-  const container = document.getElementById(containerId);
-  const tooltip = document.getElementById(tooltipId);
-  if (!data || data.length === 0) {
-    container.innerHTML = '<div class="empty-state">Sem dados suficientes ainda.</div>';
-    return;
-  }
-  const width = 1000, height = 220, padL = 4, padR = 4, padT = 14, padB = 24;
-  const values = data.map(d => d.kw);
-  const maxV = Math.max(...values, 0.1);
-  const n = data.length;
-  const x = i => padL + (i / (n - 1 || 1)) * (width - padL - padR);
-  const y = v => height - padB - (v / maxV) * (height - padT - padB);
-
-  const gold = cssVar('--gold');
-  const goldSoft = cssVar('--gold-soft');
-  const border = cssVar('--border');
-  const ink3 = cssVar('--ink-3');
-
-  let path = `M ${x(0)} ${y(values[0])}`;
-  for (let i = 1; i < n; i++) path += ` L ${x(i)} ${y(values[i])}`;
-  const areaPath = `${path} L ${x(n - 1)} ${height - padB} L ${x(0)} ${height - padB} Z`;
-
-  const gridLines = [0.25, 0.5, 0.75, 1].map(f => {
-    const yy = height - padB - f * (height - padT - padB);
-    return `<line x1="${padL}" x2="${width - padR}" y1="${yy}" y2="${yy}" stroke="${border}" stroke-width="1" />`;
-  }).join('');
-
-  const hourTicks = [];
-  for (let h = 0; h <= 24; h += 4) {
-    const idx = data.findIndex(d => d.t === (h < 10 ? '0' + h : h) + ':00');
-    if (idx >= 0) hourTicks.push(`<text x="${x(idx)}" y="${height - 6}" font-size="10" fill="${ink3}" text-anchor="middle">${h}h</text>`);
-  }
-
-  const last = data[n - 1];
-  const svg = `
-  <svg class="chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
-    ${gridLines}
-    <path d="${areaPath}" fill="${goldSoft}" />
-    <path d="${path}" fill="none" stroke="${gold}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-    <circle cx="${x(n - 1)}" cy="${y(last.kw)}" r="4" fill="${gold}" stroke="${cssVar('--surface')}" stroke-width="2" />
-    ${hourTicks.join('')}
-    <rect id="${containerId}_hit" x="0" y="0" width="${width}" height="${height}" fill="transparent" style="cursor: crosshair;" />
-  </svg>`;
-  container.innerHTML = svg + tooltip.outerHTML;
-  const newTooltip = document.getElementById(tooltipId);
-  const svgEl = container.querySelector('svg');
-  const hit = document.getElementById(containerId + '_hit');
-
-  hit.addEventListener('mousemove', (e) => {
-    const rect = svgEl.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / rect.width;
-    const idx = Math.min(n - 1, Math.max(0, Math.round(relX * (n - 1))));
-    const d = data[idx];
-    const px = (x(idx) / width) * rect.width;
-    const py = (y(d.kw) / height) * rect.height;
-    newTooltip.style.left = px + 'px';
-    newTooltip.style.top = py + 'px';
-    newTooltip.textContent = `${d.t} — ${fmtBR(d.kw, 2)} kW`;
-    newTooltip.classList.add('show');
-  });
-  hit.addEventListener('mouseleave', () => newTooltip.classList.remove('show'));
-}
-
-function drawBarChart(containerId, tooltipId, data) {
-  const container = document.getElementById(containerId);
-  const tooltip = document.getElementById(tooltipId);
-  if (!data || data.length === 0) {
-    container.innerHTML = '<div class="empty-state">O histórico crescerá a cada checagem do monitor.</div>';
-    return;
-  }
-  const width = 640, height = 220, padL = 4, padR = 4, padT = 14, padB = 24;
-  const n = data.length;
-  const maxV = Math.max(...data.map(d => d.kwh), 0.1);
-  const gap = 6;
-  const barW = (width - padL - padR - gap * (n - 1)) / n;
-  const accent = cssVar('--accent');
-  const border = cssVar('--border');
-  const ink3 = cssVar('--ink-3');
-
-  const gridLines = [0.5, 1].map(f => {
-    const yy = height - padB - f * (height - padT - padB);
-    return `<line x1="${padL}" x2="${width - padR}" y1="${yy}" y2="${yy}" stroke="${border}" stroke-width="1" />`;
-  }).join('');
-
-  let bars = '';
-  data.forEach((d, i) => {
-    const bx = padL + i * (barW + gap);
-    const bh = (d.kwh / maxV) * (height - padT - padB);
-    const by = height - padB - bh;
-    bars += `<rect data-i="${i}" x="${bx}" y="${by}" width="${barW}" height="${Math.max(bh,1)}" rx="3" fill="${accent}" style="cursor:pointer;" />`;
-  });
-
-  const labelStep = Math.ceil(n / 6);
-  let labels = '';
-  data.forEach((d, i) => {
-    if (i % labelStep === 0) {
-      const bx = padL + i * (barW + gap) + barW / 2;
-      const short = d.date.slice(5).replace('-', '/');
-      labels += `<text x="${bx}" y="${height - 6}" font-size="10" fill="${ink3}" text-anchor="middle">${short}</text>`;
-    }
-  });
-
-  container.innerHTML = `<svg class="chart" viewBox="0 0 ${width} ${height}">${gridLines}${bars}${labels}</svg>` + tooltip.outerHTML;
-  const newTooltip = document.getElementById(tooltipId);
-  container.querySelectorAll('rect[data-i]').forEach(rect => {
-    rect.addEventListener('mousemove', (e) => {
-      const i = parseInt(rect.getAttribute('data-i'));
-      const d = data[i];
-      const svgRect = container.querySelector('svg').getBoundingClientRect();
-      const bbox = rect.getBBox();
-      newTooltip.style.left = ((bbox.x + bbox.width / 2) / width) * svgRect.width + 'px';
-      newTooltip.style.top = (bbox.y / height) * svgRect.height + 'px';
-      newTooltip.textContent = `${d.date} — ${fmtBR(d.kwh, 2)} kWh`;
-      newTooltip.classList.add('show');
-    });
-    rect.addEventListener('mouseleave', () => newTooltip.classList.remove('show'));
-  });
-}
-
-drawAreaChart('curveWrap', 'curveTooltip', curveData);
-drawBarChart('dailyWrap', 'dailyTooltip', dailyData);
-
-function matchRefreshBtnWidth() {
-  const pill = document.getElementById('statusPill');
-  const btn = document.getElementById('refreshBtn');
-  if (pill && btn) btn.style.width = pill.offsetWidth + 'px';
-}
-matchRefreshBtnWidth();
-window.addEventListener('resize', matchRefreshBtnWidth);
-
-const refreshBtn = document.getElementById('refreshBtn');
-refreshBtn.addEventListener('click', async () => {
-  refreshBtn.disabled = true;
-  refreshBtn.textContent = 'Atualizando…';
-  try {
-    await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/dispatches`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${GH_TOKEN}`,
-        'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-      body: JSON.stringify({ ref: 'main' }),
-    });
-  } catch (e) {
-    // segue para o reload mesmo assim; se falhar, os dados so ficam desatualizados
-  }
-  setTimeout(() => {
-    location.href = location.pathname + '?t=' + Date.now();
-  }, 45000);
+// O botao apenas recarrega a pagina. O painel se atualiza sozinho a cada
+// 30 minutos pelo GitHub Actions. Nao existe token nesta pagina: ela e
+// publica, e qualquer segredo aqui estaria exposto a quem abrisse o site.
+document.getElementById('refreshBtn')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  location.href = location.pathname + '?t=' + Date.now();
 });
 </script>
 """
@@ -742,7 +586,6 @@ def main():
         "__DAILY_JSON__": json.dumps(daily, ensure_ascii=False),
         "__GH_REPO_SLUG__": GITHUB_REPO_SLUG,
         "__GH_WORKFLOW_FILE__": GITHUB_WORKFLOW_FILE,
-        "__GH_DISPATCH_TOKEN_B64__": base64.b64encode(creds["GH_DISPATCH_TOKEN"].encode()).decode(),
     }
     for k, v in replacements.items():
         html = html.replace(k, str(v))
