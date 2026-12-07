@@ -153,7 +153,7 @@ def build_inverters(data):
             "sn": inv.get("sn", ""),
             "model": inv.get("model", ""),
             "ok": normal,
-            "state": "ok" if normal else "down",
+            "state": "good" if normal else "critical",
             "label": "Normal" if normal else "Status %s" % inv.get("status"),
         })
     return out
