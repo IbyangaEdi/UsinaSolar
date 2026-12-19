@@ -688,3 +688,4 @@
 2026-12-18T20:41:01-03:00 pac=0.0kW status=0 daylight=False eday=57.0 inversores=5
 2026-12-18T22:29:17-03:00 pac=0.0kW status=0 daylight=False eday=57.0 inversores=5
 2026-12-19T11:50:54-03:00 pac=9.393kW status=1 daylight=True eday=38.0 inversores=5
+2026-12-19T15:58:54-03:00 pac=0.91kW status=1 daylight=True eday=65.3 inversores=5
