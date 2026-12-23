@@ -172,7 +172,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
     </div>
     <div class="status-block">
       <span id="statusPill" class="pill pill-good">Gerando normalmente</span>
-      <div class="updated mono">Atualizado 23/12/2026 13:14</div>
+      <div class="updated mono">Atualizado 23/12/2026 18:18</div>
       <div class="auto-note">Atualiza sozinho a cada 30 minutos</div>
     </div>
   </div>
@@ -180,11 +180,11 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
   <div class="kpi-grid">
     <div class="card kpi">
       <div class="kpi-label">Potência agora</div>
-      <div class="kpi-value mono">8,28<span class="unit">kW</span></div>
+      <div class="kpi-value mono">0,01<span class="unit">kW</span></div>
     </div>
     <div class="card kpi">
       <div class="kpi-label">Gerado hoje</div>
-      <div class="kpi-value mono">51,6<span class="unit">kWh</span></div>
+      <div class="kpi-value mono">68,4<span class="unit">kWh</span></div>
     </div>
     <div class="card kpi">
       <div class="kpi-label">Este mês</div>
@@ -196,7 +196,7 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
     </div>
     <div class="card kpi">
       <div class="kpi-label">Receita hoje</div>
-      <div class="kpi-value mono">R$ 56,76</div>
+      <div class="kpi-value mono">R$ 75,24</div>
     </div>
     <div class="card kpi">
       <div class="kpi-label">Receita no ano</div>
@@ -239,9 +239,9 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
       <div class="section-title" style="margin-bottom: 10px;">Condições agora</div>
       <div class="info-list">
         <div class="info-row"><span>Clima</span><span>Parcialmente nublado</span></div>
-        <div class="info-row"><span>Temperatura</span><span>32 &deg;C</span></div>
-        <div class="info-row"><span>Umidade</span><span>76%</span></div>
-        <div class="info-row"><span>Mín/Máx hoje</span><span>25-32 °C</span></div>
+        <div class="info-row"><span>Temperatura</span><span>28 &deg;C</span></div>
+        <div class="info-row"><span>Umidade</span><span>75%</span></div>
+        <div class="info-row"><span>Mín/Máx hoje</span><span>24-32 °C</span></div>
         <div class="info-row"><span>Vento</span><span>20 km/h</span></div>
       </div>
     </div>
@@ -257,8 +257,8 @@ footer { color: var(--ink-3); font-size: 12px; text-align: center; padding: 8px 
 </div>
 
 <script>
-const curveData = [{"t": "05:10", "kw": 0.0}, {"t": "05:20", "kw": 0.0}, {"t": "05:30", "kw": 0.0}, {"t": "05:40", "kw": 0.0}, {"t": "05:50", "kw": 0.0}, {"t": "06:00", "kw": 1.099}, {"t": "06:10", "kw": 1.247}, {"t": "06:20", "kw": 1.958}, {"t": "06:30", "kw": 1.685}, {"t": "06:40", "kw": 1.943}, {"t": "06:50", "kw": 2.276}, {"t": "07:00", "kw": 3.211}, {"t": "07:10", "kw": 4.191}, {"t": "07:20", "kw": 4.72}, {"t": "07:30", "kw": 2.679}, {"t": "07:40", "kw": 5.286}, {"t": "07:50", "kw": 5.629}, {"t": "08:00", "kw": 5.959}, {"t": "08:10", "kw": 6.326}, {"t": "08:20", "kw": 6.778}, {"t": "08:30", "kw": 7.164}, {"t": "08:40", "kw": 7.417}, {"t": "08:50", "kw": 7.626}, {"t": "09:00", "kw": 7.811}, {"t": "09:10", "kw": 8.373}, {"t": "09:20", "kw": 8.569}, {"t": "09:30", "kw": 8.66}, {"t": "09:40", "kw": 8.827}, {"t": "09:50", "kw": 8.933}, {"t": "10:00", "kw": 9.174}, {"t": "10:10", "kw": 9.465}, {"t": "10:20", "kw": 9.317}, {"t": "10:30", "kw": 9.233}, {"t": "10:40", "kw": 9.241}, {"t": "10:50", "kw": 9.308}, {"t": "11:00", "kw": 9.311}, {"t": "11:10", "kw": 9.292}, {"t": "11:20", "kw": 9.287}, {"t": "11:30", "kw": 9.232}, {"t": "11:40", "kw": 9.235}, {"t": "11:50", "kw": 9.215}, {"t": "12:00", "kw": 9.3}, {"t": "12:10", "kw": 9.058}, {"t": "12:20", "kw": 8.997}, {"t": "12:30", "kw": 8.922}, {"t": "12:40", "kw": 8.737}, {"t": "12:50", "kw": 8.653}, {"t": "13:00", "kw": 8.568}, {"t": "13:10", "kw": 8.328}];
-const dailyData = [{"date": "2026-12-09", "kwh": 67.5}, {"date": "2026-12-10", "kwh": 45.0}, {"date": "2026-12-11", "kwh": 64.7}, {"date": "2026-12-12", "kwh": 62.9}, {"date": "2026-12-13", "kwh": 67.1}, {"date": "2026-12-14", "kwh": 2.0}, {"date": "2026-12-15", "kwh": 46.5}, {"date": "2026-12-16", "kwh": 68.6}, {"date": "2026-12-17", "kwh": 65.4}, {"date": "2026-12-18", "kwh": 57.0}, {"date": "2026-12-19", "kwh": 66.6}, {"date": "2026-12-20", "kwh": 61.4}, {"date": "2026-12-21", "kwh": 70.9}, {"date": "2026-12-22", "kwh": 69.6}, {"date": "2026-12-23", "kwh": 51.6}];
+const curveData = [{"t": "05:10", "kw": 0.0}, {"t": "05:20", "kw": 0.0}, {"t": "05:30", "kw": 0.0}, {"t": "05:40", "kw": 0.0}, {"t": "05:50", "kw": 0.0}, {"t": "06:00", "kw": 1.099}, {"t": "06:10", "kw": 1.247}, {"t": "06:20", "kw": 1.958}, {"t": "06:30", "kw": 1.685}, {"t": "06:40", "kw": 1.943}, {"t": "06:50", "kw": 2.276}, {"t": "07:00", "kw": 3.211}, {"t": "07:10", "kw": 4.191}, {"t": "07:20", "kw": 4.72}, {"t": "07:30", "kw": 2.679}, {"t": "07:40", "kw": 5.286}, {"t": "07:50", "kw": 5.629}, {"t": "08:00", "kw": 5.959}, {"t": "08:10", "kw": 6.326}, {"t": "08:20", "kw": 6.778}, {"t": "08:30", "kw": 7.164}, {"t": "08:40", "kw": 7.417}, {"t": "08:50", "kw": 7.626}, {"t": "09:00", "kw": 7.811}, {"t": "09:10", "kw": 8.373}, {"t": "09:20", "kw": 8.569}, {"t": "09:30", "kw": 8.66}, {"t": "09:40", "kw": 8.827}, {"t": "09:50", "kw": 8.933}, {"t": "10:00", "kw": 9.174}, {"t": "10:10", "kw": 9.465}, {"t": "10:20", "kw": 9.317}, {"t": "10:30", "kw": 9.233}, {"t": "10:40", "kw": 9.241}, {"t": "10:50", "kw": 9.308}, {"t": "11:00", "kw": 9.311}, {"t": "11:10", "kw": 9.292}, {"t": "11:20", "kw": 9.287}, {"t": "11:30", "kw": 9.232}, {"t": "11:40", "kw": 9.235}, {"t": "11:50", "kw": 9.215}, {"t": "12:00", "kw": 9.3}, {"t": "12:10", "kw": 9.058}, {"t": "12:20", "kw": 8.997}, {"t": "12:30", "kw": 8.922}, {"t": "12:40", "kw": 8.737}, {"t": "12:50", "kw": 8.653}, {"t": "13:00", "kw": 8.568}, {"t": "13:10", "kw": 8.328}, {"t": "13:20", "kw": 8.122}, {"t": "13:30", "kw": 7.939}, {"t": "13:40", "kw": 7.717}, {"t": "13:50", "kw": 7.438}, {"t": "14:00", "kw": 7.14}, {"t": "14:10", "kw": 6.756}, {"t": "14:20", "kw": 6.469}, {"t": "14:30", "kw": 6.205}, {"t": "14:40", "kw": 5.888}, {"t": "14:50", "kw": 5.636}, {"t": "15:00", "kw": 4.311}, {"t": "15:10", "kw": 4.641}, {"t": "15:20", "kw": 4.767}, {"t": "15:30", "kw": 3.233}, {"t": "15:40", "kw": 1.898}, {"t": "15:50", "kw": 1.662}, {"t": "16:00", "kw": 2.562}, {"t": "16:10", "kw": 2.173}, {"t": "16:20", "kw": 1.842}, {"t": "16:30", "kw": 0.606}, {"t": "16:40", "kw": 0.614}, {"t": "16:50", "kw": 0.677}, {"t": "17:00", "kw": 0.399}, {"t": "17:10", "kw": 0.277}, {"t": "17:20", "kw": 0.167}, {"t": "17:30", "kw": 0.103}, {"t": "17:40", "kw": 0.052}, {"t": "17:50", "kw": 0.018}];
+const dailyData = [{"date": "2026-12-09", "kwh": 67.5}, {"date": "2026-12-10", "kwh": 45.0}, {"date": "2026-12-11", "kwh": 64.7}, {"date": "2026-12-12", "kwh": 62.9}, {"date": "2026-12-13", "kwh": 67.1}, {"date": "2026-12-14", "kwh": 2.0}, {"date": "2026-12-15", "kwh": 46.5}, {"date": "2026-12-16", "kwh": 68.6}, {"date": "2026-12-17", "kwh": 65.4}, {"date": "2026-12-18", "kwh": 57.0}, {"date": "2026-12-19", "kwh": 66.6}, {"date": "2026-12-20", "kwh": 61.4}, {"date": "2026-12-21", "kwh": 70.9}, {"date": "2026-12-22", "kwh": 69.6}, {"date": "2026-12-23", "kwh": 68.4}];
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
