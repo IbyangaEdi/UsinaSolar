@@ -3,7 +3,7 @@ name: Atualiza painel solar
 on:
   schedule:
     - cron: "3,18,33,48 9-22 * * *"
-    workflow_dispatch: {}
+  workflow_dispatch: {}
 
 permissions:
   contents: write
